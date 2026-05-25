@@ -1,3 +1,5 @@
+![logo](https://raw.githubusercontent.com/kweonsikyung/DaenggleJeju/develop/apps/web/public/assets/logo/logo-colored.png)
+
 # DaenggleJeju Wiki
 
 애정하는 🐶댕글제주를 만들고, 고치고, 배운 것들을 기록해요.
