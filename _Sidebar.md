@@ -4,6 +4,7 @@
 
 **Troubleshooting**
 - [daenggle-ui 빌드 파이프라인](트러블슈팅-daenggle‐ui-빌드-파이프라인-정상화)
+- [k3s 배포 파이프라인 구축기](트러블슈팅-k3s-배포-파이프라인-구축기)
 
 **Architecture**
 
