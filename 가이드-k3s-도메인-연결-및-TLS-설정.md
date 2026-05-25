@@ -4,6 +4,20 @@
 
 ---
 
+## 목차
+
+- [들어가며](#들어가며)
+- [0단계 — 왜 LoadBalancer 대신 Ingress인가요?](#0단계--왜-loadbalancer-대신-ingress인가요)
+- [1단계 — DNS A 레코드 등록](#1단계--dns-a-레코드-등록)
+- [2단계 — cert-manager 설치](#2단계--cert-manager-설치)
+- [3단계 — ClusterIssuer 생성](#3단계--clusterissuer-생성)
+- [4단계 — Ingress 생성](#4단계--ingress-생성)
+- [5단계 — Service 타입 변경](#5단계--service-타입-변경)
+- [6단계 — 배포 및 확인](#6단계--배포-및-확인)
+- [마치며](#마치며)
+
+---
+
 ## 들어가며
 
 이 가이드는 k3s 위에서 돌고 있는 Next.js 앱에 커스텀 도메인(`daengglejeju.cloud`)과 HTTPS를 붙이는 전체 과정을 다뤄요.
