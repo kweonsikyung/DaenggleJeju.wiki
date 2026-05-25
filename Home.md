@@ -1,11 +1,13 @@
-# DaenggleJeju Wiki
+# 👋🏻 DaenggleJeju Wiki
 
-애정하는 🐶댕글제주를 만들고, 고치고, 배운 것들을 기록해요.
-우측 사이드바에서 내용을 바로 확인할 수 있어요 =)
+댕글제주에 방문해주셔서 감사합니다:)
 
-<div align="center"><img src="https://raw.githubusercontent.com/kweonsikyung/DaenggleJeju/develop/apps/web/public/assets/logo/logo-colored.png" width="50%" /></div>
+이 위키에는 제가 애정하는 **댕글제주**를 운영하며, **만들고-고치고-배운 것**들을 기록해요. <br />
+우측 사이드바에서 내용을 바로 확인할 수 있어요.
 
-# Engineering Note
+새로운 내용이나 피드백은 언제나 환영합니다. 🫶🏻
+
+# 🎶Engineering Note
 
 ## Troubleshooting
 
