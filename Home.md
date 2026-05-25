@@ -1,9 +1,9 @@
-![logo](https://raw.githubusercontent.com/kweonsikyung/DaenggleJeju/develop/apps/web/public/assets/logo/logo-colored.png)
-
 # DaenggleJeju Wiki
 
 애정하는 🐶댕글제주를 만들고, 고치고, 배운 것들을 기록해요.
 우측 사이드바에서 내용을 바로 확인할 수 있어요 =)
+
+<div align="center"><img src="https://raw.githubusercontent.com/kweonsikyung/DaenggleJeju/develop/apps/web/public/assets/logo/logo-colored.png" width="50%" /></div>
 
 # Engineering Note
 
