@@ -20,9 +20,9 @@
 
 ## 들어가며
 
-이 가이드는 k3s 위에서 돌고 있는 Next.js 앱에 커스텀 도메인(`daengglejeju.cloud`)과 HTTPS를 붙이는 전체 과정을 다뤄요.
+이 가이드는 k3s 위에서 돌고 있는 Next.js 앱에 커스텀 도메인(daengglejeju.cloud)과 HTTPS를 붙이는 전체 과정을 다뤄요. 배포 초기엔 IP 직접 접속으로만 확인하고 있었는데, 실제 서비스처럼 도메인과 TLS를 붙이는 작업을 진행했어요.
 
-작업이 끝나면 이런 흐름이 만들어져요.
+
 
 ```
 브라우저 → daengglejeju.cloud
