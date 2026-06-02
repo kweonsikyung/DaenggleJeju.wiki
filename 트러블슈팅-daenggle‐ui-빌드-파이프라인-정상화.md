@@ -8,7 +8,7 @@
 
 `pnpm publish`를 하면 패키지가 npm에 올라가겠지, 라고 생각했는데 막상 외부에서 설치하면 `Cannot find module 'daenggle-ui'`가 뜨는 상황이었어요.
 
-로컬에서는 멀쩡히 동작하고, 스토리북도 잘 뜨고, 앱도 잘 빌드돼요. 그런데 왜 패키지로 배포하면 안 될까요? 이 질문을 따라가다 보니 트랜스파일링과 번들링의 동작 방식을 처음부터 다시 이해하게 됐어요.
+로컬에서는 멀쩡히 동작하고, 스토리북도 잘 뜨고, 앱도 잘 빌드돼요. 그런데 왜 패키지로 배포하면 안 될까요? 이 질문을 따라가다 보니 **트랜스파일링과 번들링의 동작 방식**을 처음부터 다시 이해하게 됐어요.
 
 이 글은 그 과정을 기록한 트러블슈팅 노트예요.
 
@@ -32,7 +32,8 @@
 
 번들링은 **여러 개의 파일을 하나(또는 몇 개)의 파일로 합치는** 과정이에요. `import`로 연결된 수백 개의 파일을 브라우저가 한 번에 내려받을 수 있도록 정리해 줘요.
 
-번들러는 트리쉐이킹도 해요. 코드에서 실제로 사용하는 부분만 최종 번들에 포함시키고 나머지는 버려요. `import { Button } from 'daenggle-ui'`만 했는데 `NavBar`, `Chip`까지 전부 번들에 들어간다면 낭비겠죠.
+번들러는 트리쉐이킹도 해요. 코드에서 실제로 사용하는 부분만 최종 번들에 포함시키고 나머지는 버려요.
+`import { Button } from 'daenggle-ui'`만 했는데 `NavBar`, `Chip`까지 전부 번들에 들어간다면 낭비겠죠.
 
 이 프로젝트에서는 **tsup**이 번들러 역할을 해요. tsup은 내부적으로 esbuild를 사용해서 빠르게 번들링하고, TypeScript 선언 파일(`.d.ts`)도 생성해 줘요.
 
@@ -104,7 +105,7 @@ entry: ["src/**/*.{ts,tsx}", "!src/**/*.stories.{ts,tsx}"]
 
 `src/**` glob은 컴포넌트마다 별도 파일을 출력해요. NavBar.tsx → dist/atoms/NavBar/NavBar.mjs 이런 식으로요. 각 출력 파일은 소스의 `"use client"`를 그대로 가지고 있고, 거기에 banner가 한 번 더 붙어서 중복이 생겼어요.
 
-**핵심:** `"use client"`는 파일의 **첫 줄에 있을 때만 directive로 인식**돼요. 파일 중간에 있으면 그냥 문자열 표현식으로 무시돼요.
+**핵심:** `"use client"`는 파일의 첫 줄에 있을 때만 directive로 인식되기 때문에 이 중복이 문제가 돼요. 파일 중간에 있으면 그냥 문자열 표현식으로 무시되거든요.
 
 **해결:** entry를 단일 진입점으로 바꿨어요.
 
@@ -137,18 +138,15 @@ ReferenceError: React is not defined
 
 JSX 관련 에러예요. 원인은 **JSX transform 방식**의 불일치였어요.
 
-JSX는 브라우저가 이해하는 코드가 아니에요. 트랜스파일 단계에서 JS로 변환해야 해요. 그 방식이 두 가지예요.
+JSX 관련 에러예요. JSX는 브라우저가 이해하는 코드가 아니라서 트랜스파일 단계에서 JS로 변환해야 하는데, 그 방식이 두 가지예요.
 
 | 방식 | 변환 결과 | React import 필요 여부 |
 |---|---|---|
 | classic | `React.createElement("div", ...)` | 필요 |
 | automatic | `jsx("div", ...)` (react/jsx-runtime) | 불필요 |
 
-Next.js는 SWC로 **automatic** 방식을 써요. 그래서 소스 파일에 `import React from "react"`가 없어도 동작해요.
-
-문제는 tsup이 내부적으로 esbuild를 쓰는데, esbuild의 **기본값이 classic**이라는 거예요. `transpilePackages`가 있을 땐 Next.js SWC가 트랜스파일을 담당했으니 몰랐던 거예요. `dist/` 기반으로 전환하면서 esbuild가 빌드를 맡게 됐고, classic으로 변환된 코드에 `React`가 없으니 런타임 에러가 났어요.
-
-**해결:** tsup에 esbuild 옵션을 추가해서 Next.js와 같은 방식을 쓰도록 맞췄어요.
+Next.js는 SWC로 `automatic` 방식을 써서 소스 파일에 import React from "react"가 없어도 동작해요. 그런데 tsup이 내부적으로 쓰는 esbuild의 기본값은 `classic`이에요. `transpilePackages`가 있을 땐 Next.js SWC가 트랜스파일을 담당했으니 몰랐던 거예요. `dist/` 기반으로 전환하면서 esbuild가 빌드를 맡게 됐고, `classic`으로 변환된 코드에 React가 없으니 런타임 에러가 난 거예요.
+해결: tsup에 esbuild 옵션을 추가해서 Next.js와 같은 방식을 쓰도록 맞췄어요.
 
 ```ts
 esbuildOptions(options) {
@@ -175,8 +173,7 @@ CI 워크플로우 순서를 보니 원인이 바로 보였어요.
 ```
 
 로컬에서는 `dist/`가 이미 만들어져 있으니 문제가 없었는데, CI는 항상 클린 환경에서 시작해요. `dist/`가 없는 상태에서 typecheck가 먼저 돌았으니 당연히 실패했죠.
-
-이전엔 `exports`가 `src/`를 가리켜서 TypeScript가 소스에서 직접 타입을 읽었으니 이 문제가 안 보였어요. `dist/` 기반으로 전환하면서 순서의 중요성이 드러난 거예요.
+이전엔 `exports`가 `src/`를 가리켜서 TypeScript가 소스에서 직접 타입을 읽었으니 이 문제가 안 보였던 거예요.
 
 **해결:** `Build UI`를 `Typecheck` 앞으로 옮겼어요.
 
@@ -243,12 +240,11 @@ index.css
 
 ## 마치며
 
-이번 작업에서 가장 인상적이었던 건 **하나의 설정이 모든 문제를 가려줄 수 있다**는 거예요. `transpilePackages` 한 줄이 잘못된 `exports`, 누락된 `.d.ts`, 잘못된 JSX transform을 전부 덮고 있었어요. 로컬에서 잘 돌아가는 게 꼭 올바른 설정을 의미하지는 않아요.
+이번 작업에서 가장 인상적이었던 건 **하나의 설정이 모든 문제를 가려줄 수 있다**는 거예요. `transpilePackages` 한 줄이 잘못된 `exports`, 누락된 `.d.ts`, 잘못된 JSX transform을 전부 덮고 있었어요. 미리미리 디버깅을 잘 해두어야 한다는 뼈 아픈 가르침이었네요. 😭
 
-트랜스파일링과 번들링을 공부할 때 개념으로만 알고 있었는데, 이번에 직접 문제를 만나고 고치면서 각 단계가 실제로 어떻게 맞물리는지 이해할 수 있었어요.
+또한, 트랜스파일링과 번들링을 공부할 때 개념으로만 알고 있었는데, 이번에 직접 문제를 만나고 고치면서 각 단계가 실제로 어떻게 맞물리는지 이해할 수 있었어요.
 
 > **핵심 교훈**
 > - `transpilePackages`와 사전 빌드는 공존하지 않아요. 둘 중 하나만 선택해야 해요.
 > - single-file 번들에서 `"use client"` banner는 올바른 패턴이에요. per-file 방식에서 중복이 생기는 거지 banner 자체가 문제가 아니에요.
 > - esbuild의 기본 JSX transform은 classic이에요. Next.js(automatic)와 맞추려면 명시적으로 설정해야 해요.
-> - CI는 항상 클린 환경이에요. 로컬에서 되는 게 CI에서 안 될 수 있어요.
