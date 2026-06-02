@@ -42,7 +42,7 @@ ERROR: failed to build: failed to solve: failed to push ghcr.io/kweonsikyung/dae
 
 GHCR(GitHub Container Registry)에 이미지를 push할 때 인증 토큰으로 `GITHUB_TOKEN`을 쓰고 있었어요.
 
-`GITHUB_TOKEN`은 GitHub Actions가 워크플로우 실행 시 자동으로 발급해주는 단기 토큰이에요. 레포지토리 코드 읽기/쓰기 같은 작업엔 잘 동작해요. 그런데 **처음으로 GHCR 패키지를 생성하는 상황**에서는 `GITHUB_TOKEN`의 `write_package` 권한이 제대로 동작하지 않는 케이스가 있어요.
+`GITHUB_TOKEN`은  GitHub Actions가 워크플로우 실행 시 자동으로 발급해주는 단기 토큰으로, 레포지토리 코드 읽기/쓰기 같은 작업엔 잘 동작해요. 그런데 **처음으로 GHCR 패키지를 생성하는 상황**에서는 `GITHUB_TOKEN`의 `write_package` 권한이 제대로 동작하지 않는 케이스가 있어요.
 
 워크플로우에 `packages: write` 권한을 명시해도, 잡 레벨에서도 동일하게 지정해도 계속 실패했어요. GitHub Actions 설정에서 "Read and write permissions"로 바꿔도 마찬가지였어요.
 
@@ -63,11 +63,9 @@ GitHub → Settings → Developer Settings → Personal access tokens (classic)
 → 레포 Settings → Secrets → GHCR_TOKEN 으로 등록
 ```
 
-그리고 로그인 방식도 CLI에서 `docker/login-action@v3`으로 바꿨어요.
+로그인 방식도 CLI에서 docker/login-action@v3으로 바꿨어요.
 
-CLI로 `docker login`을 하면 현재 Docker 컨텍스트에만 인증 정보가 저장돼요. 그런데 `docker/build-push-action`이 내부적으로 buildx 빌더를 새로 생성하면 그 컨텍스트는 별개예요. 인증 정보가 전달되지 않을 수 있어요.
-
-`docker/login-action`은 이 문제를 알고 있고, buildx 컨텍스트에도 인증 정보가 전파되도록 처리해줘요.
+CLI로 `docker login`을 하면 현재 Docker 컨텍스트에만 인증 정보가 저장되는데, `docker/build-push-action`이 내부적으로 buildx 빌더를 새로 생성하면 그 컨텍스트는 별개라서 인증 정보가 전달되지 않을 수 있어요. `docker/login-action`은 이 문제를 알고 있고, buildx 컨텍스트에도 인증 정보가 전파되도록 처리해줘요.
 
 ```yaml
 # 수정 전 — CLI 로그인
@@ -83,7 +81,7 @@ CLI로 `docker login`을 하면 현재 Docker 컨텍스트에만 인증 정보�
     password: ${{ secrets.GHCR_TOKEN }}
 ```
 
-또 `build-push-action@v5`는 buildx를 필요로 하지만, 이전 워크플로우에는 `setup-buildx-action`이 빠져 있었어요. buildx 없이 v5를 쓰면 예상치 못한 방식으로 실패할 수 있어요. `setup-buildx-action@v3`을 추가하고 `build-push-action@v6`으로 올렸어요.
+추가로 `build-push-action@v5`는 buildx를 필요로 하는데 이전 워크플로우에는 `setup-buildx-action`이 빠져 있었어요. `setup-buildx-action@v3`을 추가하고 `build-push-action@v6`으로 올렸어요.
 
 ```yaml
 - name: Set up Docker Buildx
@@ -118,24 +116,21 @@ drone-scp error: error copy file to dest: ***, error message: dial tcp ***:22: i
 
 ### 왜 생겼나요?
 
-`i/o timeout`은 TCP 연결 자체가 안 된다는 뜻이에요. 포트가 닫혀 있거나(`connection refused`), 방화벽이 패킷을 드롭하고 있는 거예요.
-
-원인을 하나씩 점검했어요.
+`i/o timeout`은 TCP 연결 자체가 안 된다는 뜻으로, 포트가 닫혀 있거나 방화벽이 패킷을 드롭하고 있는 거예요. 원인을 하나씩 점검했어요.
 
 **1) AWS 보안 그룹** — SSH(22번) 인바운드 규칙 확인. `0.0.0.0/0`으로 이미 열려 있었어요. 문제 아님.
-
 **2) 서버 방화벽(ufw)** — 서버에서 `sudo ufw status` 실행. `Status: inactive`. 문제 아님.
-
 **3) K3S_HOST 값** — 여기서 발견했어요. `K3S_HOST` 시크릿에 `43.202.44.108`이 등록돼 있었는데, **실제 인스턴스의 퍼블릭 IP는 `54.180.233.245`** 였어요.
 
-AWS EC2 인스턴스를 보면 IP가 두 개 있어요.
+EC2 인스턴스를 재시작하면 퍼블릭 IP가 바뀌는데, 시크릿에는 이전 퍼블릭 IP인 43.202.44.108이 그대로 등록돼 있었고 실제 IP는 54.180.233.245로 바뀌어 있었어요.
+GitHub Actions 러너는 AWS VPC 외부에서 접속하기 때문에 퍼블릭 IP를 써야 하는데, IP가 바뀐 걸 모르고 있으면 이렇게 타임아웃으로 나타나요.
 
-| 구분 | IP | 접근 범위 |
-|------|-----|---------|
-| 프라이빗 IPv4 | 172.31.13.101 | VPC 내부에서만 |
-| 퍼블릭 IPv4 | 54.180.233.245 | 외부 인터넷에서 |
-
-GitHub Actions 러너는 AWS VPC 외부에서 접속하기 때문에 퍼블릭 IP를 써야 해요. 프라이빗 IP나 잘못된 퍼블릭 IP를 넣으면 패킷이 아무 데도 도달하지 못하고 타임아웃이 나요.
+> AWS EC2 인스턴스를 보면 IP가 두 개 있어요.
+> GitHub Actions 러너는 AWS VPC 외부에서 접속하기 때문에 퍼블릭 IP를 써야 해요. 프라이빗 IP나 잘못된 퍼블릭 IP를 넣으면 패킷이 아무 데도 도달하지 못하고 타임아웃이 나요.
+> | 구분 | IP | 접근 범위 |
+> |------|-----|---------|
+> | 프라이빗 IPv4 | 172.31.13.101 | VPC 내부에서만 |
+> | 퍼블릭 IPv4 | 54.180.233.245 | 외부 인터넷에서 |
 
 ### 어떻게 해결했나요?
 
@@ -161,16 +156,15 @@ open /etc/rancher/k3s/k3s.yaml: permission denied
 
 ### 왜 생겼나요?
 
-드디어 SSH 연결이 됐고 `kubectl` 명령어를 실행하려 했는데, 이번엔 권한 오류가 났어요.
-
-k3s는 설치될 때 클러스터 접근 설정 파일(`kubeconfig`)을 `/etc/rancher/k3s/k3s.yaml`에 저장해요. 이 파일에는 클러스터 API 서버 주소, 인증서, 토큰 같은 민감한 정보가 들어 있어서 기본 권한이 `600`(root만 읽기)으로 설정돼요.
+SSH 연결은 됐는데 kubectl 명령어를 실행하자 권한 오류가 났어요.
+k3s는 설치될 때 클러스터 접근 설정 파일(kubeconfig)을 `/etc/rancher/k3s/k3s.yaml`에 저장하는데, 이 파일에는 클러스터 API 서버 주소, 인증서, 토큰 같은 민감한 정보가 들어 있어서 기본 권한이 `600(root만 읽기)`으로 설정돼요.
 
 ```bash
 ubuntu@server:~$ ls -la /etc/rancher/k3s/k3s.yaml
 -rw------- 1 root root 2969 ...  /etc/rancher/k3s/k3s.yaml
 ```
 
-GitHub Actions는 SSH로 `ubuntu` 유저로 접속해요. `ubuntu`는 root가 아니라서 이 파일을 읽을 수 없어요. `kubectl`은 실행 시 이 파일을 읽어서 클러스터에 연결하려고 하는데, 읽기 실패 → 연결 불가 → 모든 명령어가 실패해요.
+GitHub Actions는 SSH로 `ubuntu` 유저로 접속해요. `ubuntu`는 root가 아니라서 이 파일을 읽을 수 없어요. `kubectl`은 실행 시 이 파일을 읽어서 클러스터에 연결하려고 하는데, 읽기 실패 → 연결 불가 → 모든 명령어가 실패하는 흐름이에요.
 
 ### 어떻게 해결했나요?
 
@@ -193,9 +187,10 @@ k3s 공식 문서에서 제안하는 방법이기도 해요. 아니면 k3s 시�
 | 단계 | 오류 | 원인 | 해결 |
 |------|------|------|------|
 | GHCR push | `permission_denied: write_package` | 새 패키지 생성 시 GITHUB_TOKEN 제한 | PAT(GHCR_TOKEN)으로 전환 |
-| SCP | `dial tcp: i/o timeout` | K3S_HOST에 잘못된 IP(프라이빗 IP) 등록 | 퍼블릭 IP로 수정 |
+| SCP | `dial tcp: i/o timeout` | K3S_HOST에 잘못된 IP(프라이빗 IP) 등록 | 올바른 퍼블릭 IP로 수정 |
 | SSH kubectl | `permission denied: k3s.yaml` | ubuntu 유저의 kubeconfig 읽기 권한 없음 | `chmod 644` |
 
-각 오류가 완전히 다른 레이어에서 발생했어요. 네트워크, 인증, 파일 권한 — 하나씩 터지면서 파이프라인의 각 단계를 이해하게 됐어요.
+각 오류가 완전히 다른 레이어에서 발생했어요. 네트워크, 인증, 파일 권한 — 하나씩 터지면서 파이프라인의 각 단계가 어떻게 맞물려 돌아가는지 직접 이해하게 됐어요.
+특히 이번 트러블슈팅을 거치면서 SSH, EC2 네트워크 구조, 보안 설정을 다시 찬찬히 읽어보는 계기가 됐어요.
 
-배포 파이프라인을 처음 구성할 때는 이런 오류들이 당연히 나요. 한 번 전부 뚫고 나면 다음부터는 막히지 않아요.
+답을 알고 있어도 매번 새로운 트러블이 생기는 것 같아요. 여러분은 어떻게 디버깅하시는지 궁금해요. 비슷한 경험이 있으시면 언제든지 나눠주세요. 감사합니다 :)
